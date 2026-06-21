@@ -12,6 +12,16 @@
 - **Offline Support**: Queue mutations while offline and replay them when online.
 - **SSR Support**: Full support for Next.js Server-Side Rendering and hydration.
 
+## 🆕 What's New in 2.2
+
+- **Plugins & integrations** — drop in crash reporting, analytics, payments, or an auth provider via config, no client code.
+- **Secret-key safety** — `secret()`/`env()` keep secret keys out of the client bundle; config refuses to run if a raw secret is found.
+- **Escape hatches** — `throwOnError` (try/catch & error boundaries) and ad-hoc/absolute URLs that bypass the route registry.
+- **Faster & lighter** — memoized hook (no re-render cascades), a minimal `minder-data-provider/core` entry, opt-in `transport: 'fetch'`.
+- **Reliability fixes** — JWT crash guard, timer/listener cleanup, offline-persistence fallback, safe stream errors.
+
+➡️ See **[Features & Capabilities](Features)** for the complete reference.
+
 ## 📚 Documentation
 
 Please navigate through the wiki pages to learn more:
@@ -21,6 +31,7 @@ Please navigate through the wiki pages to learn more:
 3. **[Usage Guide](Usage-Guide)** - How to use the `useMinder` hook for fetching and mutations.
 4. **[Advanced Features](Advanced-Features)** - Deep dive into Caching, Auth, Proxy, and Offline support.
 5. **[API Reference](API-Reference)** - Detailed API documentation.
+6. **[Features & Capabilities](Features)** - Complete reference of every feature and capability (v2.2).
 
 ## 🤝 Contributing
 
