@@ -1,0 +1,64 @@
+# Support Matrix
+
+> **Rule:** "Confirmed" requires a runnable example app + tests exercising it in CI. Nothing is
+> promoted without that evidence. (Evidence rule: audits of 2026-07-18; test suite = 86 suites /
+> 1592 tests, jsdom + React 19.)
+
+## React frameworks / runtimes
+
+| Environment | Status | Evidence / gap |
+|---|---|---|
+| React 19 (client, web) | **Confirmed** | Full jest suite runs on react/react-dom 19 in jsdom; `./web` entry built |
+| React 18 | **Unknown** | peer range allows it; no CI leg runs 18 — needs compat test (task C-01) |
+| Next.js (Pages Router) | **Experimental** | `./nextjs` entry + SSR helpers + generated proxy exist; **no runnable example app** (examples are markdown-only), proxy template only unit-tested |
+| Next.js (App Router / RSC) | **Unknown** | No RSC-safety audit; `use client` boundaries unverified (task R-03) |
+| Vite + React | **Inferred-works** | Pure ESM bundle exists; no Vite example or CI leg (task C-02) |
+| Remix / React Router | **Planned** | No adapter, no evidence |
+| React Native / Expo | **Experimental** | `./native`/`./expo` entries built + dist-interop guarded (CJS/ESM `HttpMethod` export verified — Wave H fixed an `undefined`-enum bug here); storage adapters (Native, Expo) now unit-tested ~60% (was ~5%) incl. CRUD/TTL/namespace/batch/degradation. **Not yet Confirmed:** no on-device/simulator runtime run in CI (toolchain not automatable in current env) |
+| Electron | **Experimental** | `./electron` entry built + dist-guarded; ElectronStorageAdapter unit-tested ~62% (was ~4%). **Not yet Confirmed:** no GUI runtime run in CI |
+| Node (server) | **Experimental** | `./server`/`./node` entries built + dist-guarded (`HttpMethod` export fixed in Wave H); fail-closed auth documented as presence/exp-only (signature verification is consumer's job). **Not yet Confirmed:** no server-runtime example in CI |
+| Astro + React islands | **Planned** | No evidence |
+| Edge runtimes (Workers/Vercel Edge) | **Unknown** | `require()` usage in adapters likely breaks edge bundling — needs spike (task R-04) |
+
+> **Node runtime baseline: Node 20+** (`engines.node >= 20`, CI matrix = 20, 22). Node 18 was
+> dropped — it is EOL (2025-04) and, concretely, lacks a **global WebCrypto** (`crypto.subtle`),
+> which the edge-safe webhook HMAC verification (`src/server/webhooks.ts`) requires. WebCrypto is
+> global on Node 20+ and on every edge/browser/Deno/Bun runtime, so 20 is the honest floor. Node
+> 18 users can still consume most of the package but must polyfill `globalThis.crypto` to verify
+> webhooks.
+
+## Capabilities (today's built-ins)
+
+| Capability | Status | Evidence |
+|---|---|---|
+| REST via axios (`ApiClient`) | **Confirmed** | Core test coverage; hardened CORS/auth 2.2.0-beta.1 |
+| Standalone `minder()` fetch transport | **Confirmed** | Tests; opt-in `transport: 'fetch'` |
+| TanStack Query caching | **Confirmed** | query-core based CacheManager, tested |
+| Auth (JWT presence/expiry, refresh) | **Confirmed** | Fail-closed since 2.2.0-beta.1; parity-tested |
+| Plugin bus (request/response/error/token hooks) | **Confirmed** | Emitters live in ApiClient + minder(); tested |
+| Plugin hooks `onUpload`/`onSync`/`onConnectivityChange` | **Not implemented** | Declared in interface, no emitters (audit) |
+| WebSocket | **Experimental** | 3 overlapping layers (core manager / client / adapters); tests exist for manager only |
+| Upload | **Experimental** | Works; re-render storm defect (perf audit A4) |
+| Offline | **Experimental** | Two competing implementations; 1s polling hooks |
+| Redux slices | **Deprecated-candidate** | Built for every route, read by nothing on the main path (audit A8/A9) |
+
+## Provider integrations
+
+| Provider | Status |
+|---|---|
+| **Supabase** (auth, database, storage) — frameworks: react, nextjs, vite | **Certified** — mock-mode example in CI; live-service E2E requires real credentials (not in CI). 10/10 certification (`node scripts/certify-provider.js providers/supabase`); catalog entry: docs/providers/CATALOG.md. |
+| **Stripe** (payments — hosted checkout, webhooks) — frameworks: react, nextjs, vite | **Certified** — mock-mode example + guarded keyless server route in CI; live checkout + webhooks require real credentials (not in CI). 10/10 certification (`node scripts/certify-provider.js providers/stripe`); catalog entry: docs/providers/CATALOG.md. |
+| **Clerk** (auth — session, sign-out, server-side session verification) — frameworks: react, nextjs, vite | **Certified** — mock-mode example in CI; live session verification requires real credentials (not in CI). 10/10 certification (`node scripts/certify-provider.js providers/clerk`); catalog entry: docs/providers/CATALOG.md. |
+| **Firebase** (auth, database, storage — service-account admin ops) — frameworks: react, nextjs, vite | **Certified** — mock-mode example + guarded keyless service-account health route in CI; live admin ops require a real service-account file (not in CI). Note: Firebase's `apiKey` is a public identifier, not a secret. 10/10 certification (`node scripts/certify-provider.js providers/firebase`); catalog entry: docs/providers/CATALOG.md. |
+| **Razorpay** (payments — orders, webhooks) — frameworks: react, nextjs, vite | **Certified** — mock example in CI; live orders+webhooks need real keys, not in CI. 10/10 certification (`node scripts/certify-provider.js providers/razorpay`); catalog entry: docs/providers/CATALOG.md. |
+| **Sentry** (observability — error tracking) — frameworks: react, nextjs, vite | **Certified** — mock example in CI; plugin-based observability, DSN public; live error reporting needs a real DSN. 10/10 certification (`node scripts/certify-provider.js providers/sentry`); catalog entry: docs/providers/CATALOG.md. |
+| **All other third-party providers** (Auth0, Appwrite, S3, Cloudinary, email/SMS/push, AI, CMS, search, flags) | **Proposed** — zero provider code exists today [Confirmed by audit]. Build order per ROADMAP.md: Supabase done (auth+db+storage in one SDK, now Certified) → Stripe done (server-boundary showcase, now Certified) → Clerk done (dedicated-auth showcase, now Certified) → Firebase done (credential-file showcase, now Certified) → Razorpay done (payments, second server-boundary showcase, now Certified) → Sentry done (plugin-bus showcase, now Certified). All 6 initial-roadmap providers are now Certified; expand further only after passing the certification checklist (RISKS_AND_THREAT_MODEL.md §Provider certification). |
+
+## Package managers / tooling
+
+| Item | Status |
+|---|---|
+| npm | **Confirmed** (CI uses `npm ci`) |
+| yarn / pnpm / bun | **Unknown** — dual lockfiles currently committed (hygiene defect); no CI legs |
+| TypeScript consumers | **Confirmed** (d.ts + d.mts emitted; `moduleResolution: bundler/node16`) |
+| Legacy `moduleResolution: node` | **Known-degraded** — no `typesVersions` fallback (packaging audit) |
