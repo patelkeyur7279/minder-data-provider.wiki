@@ -1,7 +1,80 @@
 # Migration Guide
 
-This guide covers two migrations: **2.2.0-beta.0 → 2.2.0-beta.1** (below — the current
-release) and the older **v1.x → v2.0** guide (further down).
+This guide covers: **v2.x → v3.0** (the Redux removal, below), **2.2.0-beta.0 → 2.2.0-beta.1**,
+and the older **v1.x → v2.0** guide (further down).
+
+## v2.x → v3.0 — Redux integration removed (BREAKING)
+
+**What changed:** MDP no longer ships any Redux integration. Redux was an optional peer used only
+for auto-generated per-route slices that nothing on the core data path read. It has been removed
+entirely — smaller bundle, one clear state model (TanStack Query for server state).
+
+**Removed public API:**
+
+| Removed | Replace with |
+|---|---|
+| `useStore()` hook | Use your app's own Redux store (`react-redux`'s `useStore`) if you still need Redux — MDP no longer provides one. |
+| `useReduxSlice(route)` hook | Use `useMinder(route)` for data (it already exposes `data`/`loading`/`error`/`mutate`); manage any extra UI state in your own store. |
+| `ReduxConfig` type + `configureMinder({ redux })` config field | Remove the `redux` field from your config — it is no longer read. |
+| `MinderDataProvider`'s Redux `<Provider>` wrapper + `useMinderContext().store` | `MinderDataProvider` renders the `QueryClientProvider` tree directly; `ctx.store` is gone. If you need a Redux `<Provider>`, add your own around `MinderDataProvider`. |
+| `DynamicLoader` redux members (`loadRedux`, `getStore`, `isReduxLoaded`, `addReducer`, the `'redux'` preload option, and the `redux` field in `getLoadingStatus()`/`getBundleSavings()`) | None — these lazy-loaded a store MDP no longer manages. |
+| `@reduxjs/toolkit` / `react-redux` optional peer dependencies | No longer declared. If your app uses Redux independently, keep them as your own direct dependencies. |
+
+**Migration steps:**
+1. Remove any `redux` field from your `configureMinder(...)` / `MinderDataProvider` config.
+2. Replace `useStore()` / `useReduxSlice()` calls — use `useMinder()` for data; use your own store for UI state.
+3. If you relied on MDP creating a Redux store, wrap your app in your own `<Provider>` from `react-redux`.
+4. No dependency changes are required unless you were relying on MDP to pull in Redux transitively (it never did — they were optional peers).
+
+If you were **not** using the Redux hooks/config (the common case — they were read by nothing on the
+main path), **no code changes are needed.**
+
+### Automated migration
+
+`npx minder codemod redux-removal [--dry-run] [--dir <path>]` handles most of the mechanical part
+of the four migration steps above for you:
+
+```bash
+# Preview every change as a diff, without writing anything:
+npx minder codemod redux-removal --dry-run
+
+# Apply the changes:
+npx minder codemod redux-removal
+
+# Scope the scan to a subdirectory (default: cwd). node_modules/dist/build
+# output are always skipped either way.
+npx minder codemod redux-removal --dir src
+```
+
+**What it fixes automatically:**
+
+- Renames `useReduxSlice(route)` calls (and their import) to `useMinder(route)` — step 2. It also
+  inserts a `// TODO(minder-codemod): ...` comment above every renamed call, because
+  `useReduxSlice` returned `{ state, actions, selectors, dispatch }` while `useMinder` returns
+  `{ data, loading, error, mutate }` — the call is renamed correctly, but you still need to update
+  whatever you destructured from it.
+- Removes the `redux` field from `configureMinder({ ... })` calls and from object literals typed as
+  `MinderConfig` — step 1.
+
+**What it can only flag (adds a `// TODO(minder-codemod): ...` comment, does not rewrite):**
+
+- `useStore()` calls and its import — there's no automatic replacement (step 2's "use your own
+  react-redux store" is an app-specific decision).
+- `ReduxConfig` type usage — step 1's field removal doesn't imply the type import can always be
+  deleted blindly (it might still be referenced elsewhere).
+- `MinderDataProvider`'s Redux `<Provider>` wrapper and `useMinderContext().store` reads — step 3,
+  a JSX/structural change too risky to rewrite automatically.
+- `DynamicLoader`'s redux members (`loadRedux`/`getStore`/`isReduxLoaded`/`addReducer`, the
+  `'redux'` preload option, the `redux` field on `getLoadingStatus()`/`getBundleSavings()`).
+
+Every file it touches is re-runnable: running it again over already-migrated code makes no further
+changes. It only edits files it's confident about via text-anchored transforms (not the TypeScript
+compiler API — see `scripts/lib/codemod-redux-removal.js`'s header for why, and its exact
+scope/limitations). Always review a `--dry-run` first; unusual formatting (namespace imports,
+computed keys, `require()`-style imports) can fall outside what it safely rewrites, in which case
+it leaves that spot untouched rather than guessing.
+
+
 
 ## 2.2.0-beta.0 → 2.2.0-beta.1
 
@@ -20,6 +93,7 @@ breaks at build time.
 - [5. peerDependencies move](#5-peerdependencies-move)
 - [6. `useAuth` root-entry shadowing](#6-useauth-root-entry-shadowing)
 - [7. `rawUrl` and config unification](#7-rawurl-and-config-unification)
+- [8. Offline conflict resolution](#8-offline-conflict-resolution)
 
 ### 1. Fail-closed `isAuthenticated()`
 
@@ -310,6 +384,43 @@ const { data: users } = useMinder("users"); // resolves via the registry, no pro
 
 No action needed unless you were working around the old `"Route not found"` behavior
 (e.g. avoiding `rawUrl` in provider mode) — that workaround is no longer necessary.
+
+### 8. Offline conflict resolution
+
+**Additive — no action required.** `OfflineConfig.conflictResolution`/`onConflict` were declared
+but never read; a queued mutation whose replay came back with a 409/412 simply retried up to
+`maxRetries` and was then silently dropped — neither "server wins" nor "client wins," just
+blind-retry-then-drop. That config is now wired into the replay pipeline (Spec 5.1): new optional
+`conflictStatuses`, `resolveConflict`, `conflictResolveTimeoutMs`, `strictOrder`, `onDeadLetter`,
+and `deadLetterKey` fields on `OfflineConfig`, all opt-in.
+
+**The only observable default-path change:** with zero conflict config set, a 409/412 replay now
+resolves via the documented default (`conflictResolution: 'server-wins'`) immediately, instead of
+retrying 3 times and then dropping. The end state is identical either way (the queued mutation is
+gone) — this is a bugfix (fewer wasted retries, deterministic instead of accidental), not a
+behavior you were relying on. See [FEATURES.md § Conflict resolution](FEATURES.md#conflict-resolution-spec-51)
+for the full API.
+
+### 9. Managed SSE transport (Spec 5.2)
+
+**Additive — no action required.** `MinderConfig.realtime` is widened from `boolean` to
+`boolean | RealtimeConfig`; the boolean form (`realtime: true`) is preserved verbatim and keeps
+meaning exactly what it did before (enable realtime via WebSocket). WebSocket stays the default
+transport for every existing app.
+
+Opt into the new managed, auto-reconnecting SSE transport by passing an object instead:
+
+```ts
+// Before (WebSocket, unchanged):
+configureMinder({ /* ... */, realtime: true, websocket: { url } });
+
+// New, opt-in (SSE):
+configureMinder({ /* ... */, realtime: { transport: 'sse', url } });
+```
+
+New additive exports: `RealtimeConfig`, `RealtimeTransport`, and `SseTransport` (via the new
+`minder-data-provider/realtime` subpath). No existing export was removed or changed. See
+[FEATURES.md § Managed SSE transport](FEATURES.md#managed-sse-transport-spec-52) for the full API.
 
 ---
 
