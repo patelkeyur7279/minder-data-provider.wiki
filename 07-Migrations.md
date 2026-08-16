@@ -6,7 +6,7 @@
 
 # 7 — Migrations
 
-1. [7.1 Migration Guide](07.1-Migration-Guide) — Where the "v3.0" changes actually live (updated 2026-07-22): the v3.0 train (Redux removal, as const enums, sideEffects: false, detectMethod re-contract, ide...
+1. [7.1 Migration Guide](07.1-Migration-Guide) — Where the "v3.0" changes actually live (updated 2026-08-16): the v3.0 train (Redux removal, as const enums, sideEffects: false, detectMethod re-contract, ide...
 2. [7.2 Storage Migration (Cookies)](07.2-Migration-Storage)
 
 
