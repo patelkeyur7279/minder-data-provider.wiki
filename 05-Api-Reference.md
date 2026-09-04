@@ -6,7 +6,7 @@
 
 # 5 — API Reference
 
-1. [5.1 API Reference](05.1-Api-Reference) — Complete API documentation for Minder Data Provider v2.1.
+1. [5.1 API Reference](05.1-Api-Reference) — Complete API documentation for Minder Data Provider 2.2.0.
 
 
 * * *
